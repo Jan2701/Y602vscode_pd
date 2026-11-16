@@ -231,9 +231,9 @@ int main(void)
     //result = P2Z2_Run(&ctrl, push_reference - pi_result);
 
     if(pi_result < push_reference / 1.5f)
-      reg.gain = 720.0f;
+      reg.gain = 420.0f;
     else
-      reg.gain = 50.0f;
+      reg.gain = 420.0f;
 
     result = TS0_Update(&reg, push_reference, pi_result);
 
