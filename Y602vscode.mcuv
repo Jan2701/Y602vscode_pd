@@ -1,0 +1,114 @@
+{
+  "format": "mcuviewer-project",
+  "schema_version": 3,
+  "app_version": "1.4.0",
+  "id": "6613fdc6-3687-4c7c-b99f-6204a45e47a1",
+  "elf": {
+    "path": "build/Debug/Y602vscode.elf"
+  },
+  "viewer": {
+    "viewport_width_ms": 5000.0,
+    "probe": {
+      "type": "jlink",
+      "device": "STM32G474QE"
+    }
+  },
+  "trace": {
+    "core_frequency_khz": 170000,
+    "prescaler": 100,
+    "viewport_width_ms": 50000.0,
+    "trigger": {
+      "enabled": true,
+      "level": 10.0,
+      "hysteresis": 1.0
+    },
+    "probe": {
+      "type": "jlink",
+      "device": "STM32G474QE"
+    },
+    "channels": [
+      {
+        "name": "CH0",
+        "domain": "analog",
+        "type": "u8"
+      },
+      {
+        "name": "CH1",
+        "visible": false
+      },
+      {
+        "name": "CH2",
+        "visible": false
+      },
+      {
+        "name": "CH3",
+        "visible": false
+      },
+      {
+        "name": "CH4",
+        "visible": false
+      },
+      {
+        "name": "CH5",
+        "visible": false
+      },
+      {
+        "name": "CH6",
+        "visible": false
+      },
+      {
+        "name": "CH7",
+        "visible": false
+      },
+      {
+        "name": "CH8",
+        "visible": false
+      },
+      {
+        "name": "CH9",
+        "visible": false
+      }
+    ]
+  },
+  "machine": {
+    "viewer_probe_serial": "229002042",
+    "trace_probe_serial": "229002042"
+  },
+  "variables": [
+    {
+      "name": "pi_result",
+      "address": "0x2000047C",
+      "type": "f32",
+      "color": "#FB73746F"
+    },
+    {
+      "name": "push_reference",
+      "address": "0x2000000C",
+      "type": "u16",
+      "color": "#2C74428C"
+    }
+  ],
+  "groups": [
+    {
+      "name": "new sampling group",
+      "trigger": {
+        "source": "push_reference",
+        "level": 400.0,
+        "hysteresis": 20.0
+      },
+      "plots": [
+        {
+          "name": "new plot",
+          "series": [
+            {
+              "variable": "pi_result"
+            },
+            {
+              "variable": "push_reference"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

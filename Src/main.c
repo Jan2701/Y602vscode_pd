@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdbool.h>
+#include "core_cm4.h"
 #include "pi.h"
 #include "fuzzy_ts0.h"
 /* USER CODE END Includes */
@@ -108,7 +109,7 @@ static volatile uint32_t can_rx_tail = 0U;
 
 CANFrame frame = {
     .id = 0x123U,
-    .id_type = FDCAN_STANDARD_ID,
+    .id_type = FDCAN_EXTENDED_ID,
     .data_length = 3U,
     .data = {0x11U, 0x22U, 0x33U}
 };
@@ -133,7 +134,11 @@ static bool WD_GetTrigger1State(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+static inline void ITM_Send8(uint8_t data)
+{
+    while (ITM->PORT[0].u32 == 0);
+    ITM->PORT[0].u8 = data;
+}
 /* USER CODE END 0 */
 
 /**
@@ -215,9 +220,35 @@ int main(void)
 
   while (1)
   {
+
+
+
+
     if(HAL_GetTick() - previous_tick >= 10U)          //Calculate RPM every 10 ms
     {
       
+    static uint8_t data = 0;
+    data++;
+    ITM_Send8((uint8_t)(data & 0xFF));
+    if(data > 250)
+      data = 0;
+
+    if(!CAN_SendFrame(&frame))
+    {
+      volatile uint32_t can_error = HAL_FDCAN_GetError(&hfdcan1);
+      volatile uint32_t tx_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1);
+      volatile uint32_t can_state = hfdcan1.State;
+      uint32_t tx_buffers = 0U;
+      /*tx_buffers = FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2;
+      if (HAL_FDCAN_AbortTxRequest(&hfdcan1, tx_buffers) != HAL_OK)
+      {
+        tx_buffers = FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2;
+      }*/
+    }
+      volatile uint32_t can_error = HAL_FDCAN_GetError(&hfdcan1);
+      volatile uint32_t tx_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1);
+      volatile uint32_t can_state = hfdcan1.State;
+
       CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
       // DWT->LAR = 0xC5ACCE55;            // odkomentuj dla Cortex-M7
       DWT->CYCCNT = 0;
@@ -255,6 +286,8 @@ int main(void)
 
     uint32_t cycles = DWT->CYCCNT - t0;                         // poprawne mimo przepełnienia
     float us = cycles * 1e6f / SystemCoreClock;                 // czas w mikrosekundach
+
+
 
 /*volatile uint32_t *p = (uint32_t *)0xFFFFFFF0;   // adres poza mapą pamięci
 *p = 0x1234;                                      // zapis
