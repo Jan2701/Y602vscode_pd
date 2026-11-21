@@ -23,21 +23,20 @@
 /* USER CODE BEGIN Includes */
 #include <stdbool.h>
 #include "core_cm4.h"
-#include "pi.h"
-#include "fuzzy_ts0.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "application_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
+extern volatile uint32_t tacho_pulse_count;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define TACHO_PULSES_PER_REV 1U /* Set this to the tachometer pulses per shaft revolution. */
 #define ADC2_BUFFER_SIZE 4
 #define ADC3_BUFFER_SIZE 4
-#define CAN_RX_QUEUE_SIZE 16U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -50,69 +49,17 @@ ADC_HandleTypeDef hadc2;
 ADC_HandleTypeDef hadc3;
 DMA_HandleTypeDef hdma_adc2;
 DMA_HandleTypeDef hdma_adc3;
-
 FDCAN_HandleTypeDef hfdcan1;
-
 I2C_HandleTypeDef hi2c3;
-
 UART_HandleTypeDef hlpuart1;
-
 TIM_HandleTypeDef htim6;
 TIM_HandleTypeDef htim8;
 TIM_HandleTypeDef htim20;
 
 /* USER CODE BEGIN PV */
-static volatile uint32_t tacho_pulse_count = 0U;
-static uint32_t tacho_previous_count = 0U;
-static uint32_t tacho_previous_tick = 0U;
-static uint32_t previous_tick = 0U;
-static uint32_t pwm_value = 0U;
-static float tacho_rpm = 0.0f;
-static bool trigger_active = false, trigger_active_previous = false;
+
 uint16_t adc2data[ADC2_BUFFER_SIZE];
 uint16_t adc3data[ADC3_BUFFER_SIZE];
-
-uint16_t push_reference = 800U;
-uint16_t push_reference_tick = 0U;
-float meas_filt = 0U, alpha = 0.1f;
-PI_t pi = {
-    .Kp = 11.0f, .Ki = 440.0f,
-    .Ts = 0.01f,
-    .out_min = 0.0f, .out_max = 8500.0f,
-    .integral = 0.0f,
-    .filt_init = 0,
-    .alpha = 0.5f
-};
-float pi_result = 0.0f, result = 0.0f, pi_result_prev = 0;
-P2Z2_Controller ctrl = {
-    .b0 = 1.60594328f, .b1 = 0.76782469f, .b2 = -0.83811860f,
-    .a1 = 0.77796906f, .a2 = 0.22203094f,
-    .u_min = 0.0f, .u_max = 8500.0f
-};
-// Dla PI
-// b0 = Kp + KiTs
-// b1 = −Kp 
-// b2 = 0
-// a1 = 1 
-// a2 = 0  
-/*= {
-    .b0 = 15.4f, .b1 = -11.0f, .b2 = 0.0f,
-    .a1 = 1.0f, .a2 = 0.0f,
-    .u_min = 0.0f, .u_max = 8500.0f
-};*/
-
-TS0_Controller_t reg;
-
-static CANFrame can_rx_queue[CAN_RX_QUEUE_SIZE];
-static volatile uint32_t can_rx_head = 0U;
-static volatile uint32_t can_rx_tail = 0U;
-
-CANFrame frame = {
-    .id = 0x123U,
-    .id_type = FDCAN_EXTENDED_ID,
-    .data_length = 3U,
-    .data = {0x11U, 0x22U, 0x33U}
-};
 
 /* USER CODE END PV */
 
@@ -129,16 +76,12 @@ static void MX_TIM20_Init(void);
 static void MX_TIM6_Init(void);
 static void MX_TIM8_Init(void);
 /* USER CODE BEGIN PFP */
-static bool WD_GetTrigger1State(void);
+
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static inline void ITM_Send8(uint8_t data)
-{
-    while (ITM->PORT[0].u32 == 0);
-    ITM->PORT[0].u8 = data;
-}
+
 /* USER CODE END 0 */
 
 /**
@@ -180,7 +123,7 @@ int main(void)
   MX_TIM6_Init();
   MX_TIM8_Init();
   /* USER CODE BEGIN 2 */
-  Tacho_Init();
+
     HAL_TIM_Base_Start(&htim20);
   __HAL_TIM_SET_COMPARE(&htim20,TIM_CHANNEL_4,0); //Push motor 0 PWM
   HAL_TIM_PWM_Start(&htim20, TIM_CHANNEL_4); //Start push motor primary PWM
@@ -206,132 +149,28 @@ int main(void)
   HAL_ADC_Start_DMA(&hadc3,(uint32_t*)adc3data,ADC3_BUFFER_SIZE);
   __HAL_DMA_DISABLE_IT(&hdma_adc3, DMA_IT_HT);
 
-  previous_tick = HAL_GetTick();
-  alpha = PI_CalcAlpha(6.0f, pi.Ts); 
-
-  PI_Init(&pi);
-  P2Z2_Init(&ctrl);
-  TS0_Init(&reg);
-
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 
-  while (1)
+  BaseType_t task_created = xTaskCreate(
+      ApplicationTask,
+      "Application",
+      512U,
+      NULL,
+      tskIDLE_PRIORITY + 2U,
+      NULL);
+  configASSERT(task_created == pdPASS);
+
+  vTaskStartScheduler();
+
+  for (;;)
   {
-
-
-
-
-    if(HAL_GetTick() - previous_tick >= 10U)          //Calculate RPM every 10 ms
-    {
-      
-    static uint8_t data = 0;
-    data++;
-    ITM_Send8((uint8_t)(data & 0xFF));
-    if(data > 250)
-      data = 0;
-
-    if(!CAN_SendFrame(&frame))
-    {
-      volatile uint32_t can_error = HAL_FDCAN_GetError(&hfdcan1);
-      volatile uint32_t tx_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1);
-      volatile uint32_t can_state = hfdcan1.State;
-      uint32_t tx_buffers = 0U;
-      /*tx_buffers = FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2;
-      if (HAL_FDCAN_AbortTxRequest(&hfdcan1, tx_buffers) != HAL_OK)
-      {
-        tx_buffers = FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2;
-      }*/
-    }
-      volatile uint32_t can_error = HAL_FDCAN_GetError(&hfdcan1);
-      volatile uint32_t tx_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1);
-      volatile uint32_t can_state = hfdcan1.State;
-
-      CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-      // DWT->LAR = 0xC5ACCE55;            // odkomentuj dla Cortex-M7
-      DWT->CYCCNT = 0;
-      DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
-      
-      tacho_rpm = (float)(tacho_pulse_count - tacho_previous_count) * (60.0f / (float)TACHO_PULSES_PER_REV);
-      tacho_previous_count = tacho_pulse_count;
-      previous_tick = HAL_GetTick();
-
-      if(++push_reference_tick > 100U)
-      {
-        push_reference_tick = 0U;
-        if(push_reference < 300)
-          push_reference = 800;
-        else
-          push_reference = 100U;
-      }
-    
-    uint32_t t0 = DWT->CYCCNT;  
-
-    //result = PI_Update(&pi, push_reference, pi_result);
-	  
-    //result = P2Z2_Run(&ctrl, push_reference - pi_result);
-
-    if(pi_result < push_reference / 1.5f)
-      reg.gain = 420.0f;
-    else
-      reg.gain = 420.0f;
-
-    result = TS0_Update(&reg, push_reference, pi_result);
-
-	  pi_result = (result / 8500) * ((float)1061 * 40 / 24)  ;  // przeskalowanie z 0-999 na 0-5100 (PWM dla silnika push)
-    pi_result = Filter(alpha, pi_result_prev, pi_result);
-    pi_result_prev = pi_result;
-
-    uint32_t cycles = DWT->CYCCNT - t0;                         // poprawne mimo przepełnienia
-    float us = cycles * 1e6f / SystemCoreClock;                 // czas w mikrosekundach
-
-
-
-/*volatile uint32_t *p = (uint32_t *)0xFFFFFFF0;   // adres poza mapą pamięci
-*p = 0x1234;                                      // zapis
-// albo odczyt:
-volatile uint32_t x = *p;*/
-
-
-      if (WD_GetTrigger1State())
-      {
-        // Trigger is active, perform actions here
-        if(trigger_active_previous == true)
-        {
-          trigger_active = true;
-          pwm_value = 1000;
-          if(pwm_value < 8500)
-            __HAL_TIM_SET_COMPARE(&htim20,TIM_CHANNEL_4, pwm_value);   //Push motor PWM
-          else
-            __HAL_TIM_SET_COMPARE(&htim20,TIM_CHANNEL_4, 8500);   //Push motor PWM
-        }
-        else
-        {
-          // Trigger has just become active, perform actions here
-          trigger_active_previous = true;
-        }
-      }
-      else
-      {
-        // Trigger is inactive, perform actions here
-        if(trigger_active_previous == false)
-        {
-          trigger_active = false;
-           __HAL_TIM_SET_COMPARE(&htim20,TIM_CHANNEL_4,0); //Push motor 0 PWM
-        }
-        else
-        {
-          // Trigger has just become inactive, perform actions here
-          trigger_active_previous = false;
-        }
-      }
-    }
+  }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-  }
   /* USER CODE END 3 */
 }
 
@@ -959,10 +798,10 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOD_CLK_ENABLE();
 
   /*Configure GPIO pin : TRIGGER_Pin */
-  GPIO_InitStruct.Pin = TRIGGER_Pin;
+  GPIO_InitStruct.Pin = GPIO_PIN_12;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(TRIGGER_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
   GPIO_InitStruct.Pin = GPIO_PIN_2;
@@ -978,248 +817,23 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
-__STATIC_FORCEINLINE bool MD_get_MIG_trigger_status(void)
+void vApplicationMallocFailedHook(void)
 {
-  return HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_12) != GPIO_PIN_RESET;
+    size_t freeHeap = xPortGetFreeHeapSize();
+    size_t minHeap  = xPortGetMinimumEverFreeHeapSize();
+
+    (void)freeHeap;
+    (void)minHeap;
+  taskDISABLE_INTERRUPTS();
+  for (;;) {}
 }
 
-bool WD_GetTrigger1State(void)
+void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 {
-	bool trigger = MD_get_MIG_trigger_status() ? false : true;
-	return trigger;
-}
-
-static uint32_t CAN_GetDataLength(uint32_t dlc)
-{
-  switch (dlc)
-  {
-    case FDCAN_DLC_BYTES_0: return 0U;
-    case FDCAN_DLC_BYTES_1: return 1U;
-    case FDCAN_DLC_BYTES_2: return 2U;
-    case FDCAN_DLC_BYTES_3: return 3U;
-    case FDCAN_DLC_BYTES_4: return 4U;
-    case FDCAN_DLC_BYTES_5: return 5U;
-    case FDCAN_DLC_BYTES_6: return 6U;
-    case FDCAN_DLC_BYTES_7: return 7U;
-    case FDCAN_DLC_BYTES_8: return 8U;
-    default: return 0U;
-  }
-}
-
-static uint32_t CAN_GetDataLengthCode(uint32_t data_length)
-{
-  switch (data_length)
-  {
-    case 0U: return FDCAN_DLC_BYTES_0;
-    case 1U: return FDCAN_DLC_BYTES_1;
-    case 2U: return FDCAN_DLC_BYTES_2;
-    case 3U: return FDCAN_DLC_BYTES_3;
-    case 4U: return FDCAN_DLC_BYTES_4;
-    case 5U: return FDCAN_DLC_BYTES_5;
-    case 6U: return FDCAN_DLC_BYTES_6;
-    case 7U: return FDCAN_DLC_BYTES_7;
-    case 8U: return FDCAN_DLC_BYTES_8;
-    default: return FDCAN_DLC_BYTES_0;
-  }
-}
-
-bool CAN_SendFrame(const CANFrame *frame)
-{
-  if (frame == NULL || frame->data_length > 8U)
-  {
-    return false;
-  }
-
-  if (frame->id_type == FDCAN_STANDARD_ID)
-  {
-    if (frame->id > 0x7FFU)
-    {
-      return false;
-    }
-  }
-  else if (frame->id_type == FDCAN_EXTENDED_ID)
-  {
-    if (frame->id > 0x1FFFFFFFU)
-    {
-      return false;
-    }
-  }
-  else
-  {
-    return false;
-  }
-
-  FDCAN_TxHeaderTypeDef tx_header =
-  {
-    .Identifier = frame->id,
-    .IdType = frame->id_type,
-    .TxFrameType = FDCAN_DATA_FRAME,
-    .DataLength = CAN_GetDataLengthCode(frame->data_length),
-    .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
-    .BitRateSwitch = FDCAN_BRS_OFF,
-    .FDFormat = FDCAN_CLASSIC_CAN,
-    .TxEventFifoControl = FDCAN_NO_TX_EVENTS,
-    .MessageMarker = 0U
-  };
-
-  return HAL_FDCAN_AddMessageToTxFifoQ(
-             &hfdcan1,
-             &tx_header,
-             (uint8_t *)frame->data) == HAL_OK;
-}
-
-bool CAN_ReceiveFrame(CANFrame *frame)
-{
-  if (frame == NULL)
-  {
-    return false;
-  }
-
-  uint32_t primask = __get_PRIMASK();
-  __disable_irq();
-
-  if (can_rx_head == can_rx_tail)
-  {
-    __set_PRIMASK(primask);
-    return false;
-  }
-
-  *frame = can_rx_queue[can_rx_tail];
-  can_rx_tail = (can_rx_tail + 1U) % CAN_RX_QUEUE_SIZE;
-
-  __set_PRIMASK(primask);
-  return true;
-}
-
-void CAN_FlushReceiveQueue(void)
-{
-  uint32_t primask = __get_PRIMASK();
-  __disable_irq();
-  can_rx_head = 0U;
-  can_rx_tail = 0U;
-  __set_PRIMASK(primask);
-}
-
-void CAN_GetReceiveQueueStatus(uint32_t *head, uint32_t *tail)
-{
-  if (head != NULL)
-  {
-    *head = can_rx_head;
-  }
-  if (tail != NULL)
-  {
-    *tail = can_rx_tail;
-  }
-}
-
-bool CAN_SendFrameWait(const CANFrame *frame, uint32_t timeout_ms)
-{
-  uint32_t start = HAL_GetTick();
-
-  do
-  {
-    if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) > 0U)
-    {
-      return CAN_SendFrame(frame);
-    }
-  }
-  while ((HAL_GetTick() - start) < timeout_ms);
-
-  return false;
-}
-
-void CAN_GetReceiveQueue(void)
-{
-  CANFrame frame;
-  while (CAN_ReceiveFrame(&frame))
-  {
-      uint32_t id = frame.id;
-      uint32_t length = frame.data_length;
-
-      for (uint32_t i = 0U; i < length; i++)
-      {
-        uint8_t value = frame.data[i];
-        // przetwarzanie bajtu
-      }
-    }
-}
-
-void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
-{
-  if ((hfdcan != &hfdcan1) ||
-      ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) == 0U))
-  {
-    return;
-  }
-
-  while (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0U)
-  {
-    FDCAN_RxHeaderTypeDef rx_header;
-    uint8_t rx_data[8] = {0U};
-
-    if (HAL_FDCAN_GetRxMessage(
-            hfdcan,
-            FDCAN_RX_FIFO0,
-            &rx_header,
-            rx_data) != HAL_OK)
-    {
-      break;
-    }
-
-    uint32_t next_head = (can_rx_head + 1U) % CAN_RX_QUEUE_SIZE;
-    if (next_head == can_rx_tail)
-    {
-      can_rx_tail = (can_rx_tail + 1U) % CAN_RX_QUEUE_SIZE;
-    }
-
-    CANFrame *frame = &can_rx_queue[can_rx_head];
-    frame->id = rx_header.Identifier;
-    frame->id_type = rx_header.IdType;
-    frame->data_length = CAN_GetDataLength(rx_header.DataLength);
-
-    for (uint32_t i = 0U; i < frame->data_length; i++)
-    {
-      frame->data[i] = rx_data[i];
-    }
-
-    can_rx_head = next_head;
-  }
-}
-
-void Tacho_Init(void)
-{
-  uint32_t primask = __get_PRIMASK();
-  __disable_irq();
-  tacho_pulse_count = 0U;
-  tacho_previous_count = 0U;
-  tacho_previous_tick = HAL_GetTick();
-  tacho_rpm = 0.0f;
-  __set_PRIMASK(primask);
-}
-
-TachoMeasurement Tacho_Update(void)
-{
-  TachoMeasurement measurement = {0U, tacho_rpm};
-  uint32_t primask = __get_PRIMASK();
-  __disable_irq();
-  uint32_t pulse_count = tacho_pulse_count;
-  __set_PRIMASK(primask);
-
-  uint32_t now = HAL_GetTick();
-  uint32_t elapsed_ms = now - tacho_previous_tick;
-  if (elapsed_ms == 0U)
-  {
-    return measurement;
-  }
-
-  measurement.pulses = pulse_count - tacho_previous_count;
-  tacho_rpm = ((float)measurement.pulses * 60000.0f) /
-              ((float)TACHO_PULSES_PER_REV * (float)elapsed_ms);
-  measurement.rpm = tacho_rpm;
-  tacho_previous_count = pulse_count;
-  tacho_previous_tick = now;
-
-  return measurement;
+  (void)task;
+  (void)name;
+  taskDISABLE_INTERRUPTS();
+  for (;;) {}
 }
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)

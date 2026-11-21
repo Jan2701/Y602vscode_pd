@@ -32,23 +32,11 @@ extern "C" {
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdbool.h>
+
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
 /* USER CODE BEGIN ET */
-typedef struct
-{
-  uint32_t pulses;
-  float rpm;
-} TachoMeasurement;
-
-typedef struct
-{
-  uint32_t id;
-  uint32_t id_type;
-  uint32_t data_length;
-  uint8_t data[8];
-} CANFrame;
 
 /* USER CODE END ET */
 
@@ -68,20 +56,10 @@ void HAL_TIM_MspPostInit(TIM_HandleTypeDef *htim);
 void Error_Handler(void);
 
 /* USER CODE BEGIN EFP */
-void Tacho_Init(void);
-TachoMeasurement Tacho_Update(void);
-bool CAN_ReceiveFrame(CANFrame *frame);
-void CAN_FlushReceiveQueue(void);
-void CAN_GetReceiveQueueStatus(uint32_t *head, uint32_t *tail);
-void CAN_GetReceiveQueue(void);
-bool CAN_SendFrame(const CANFrame *frame);
-bool CAN_SendFrameWait(const CANFrame *frame, uint32_t timeout_ms);
 
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define TRIGGER_Pin GPIO_PIN_12
-#define TRIGGER_GPIO_Port GPIOD
 
 /* USER CODE BEGIN Private defines */
 
