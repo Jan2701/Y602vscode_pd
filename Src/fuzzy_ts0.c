@@ -111,10 +111,10 @@ void TS0_Init(
     ctrl->e_prev = 0.0f;
     ctrl->e_filt = 0.0f;
 
-    ctrl->gain = 220.0f;
+    ctrl->gain = 350.0f;
 
-    ctrl->e_scale  = 1.0f / 1000.0f;
-    ctrl->de_scale = 1.0f / 1000.0f;
+    ctrl->e_scale  = 1.0f / 215.0f;
+    ctrl->de_scale = 1.0f / 215.0f;
 
     ctrl->alpha = 0.5f;
 

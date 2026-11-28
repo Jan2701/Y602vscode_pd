@@ -50,14 +50,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Src/pi.c
     Src/fuzzy_ts0.c
     Src/can.c
-    Middlewares/Third_Party/FreeRTOS/Source/tasks.c
-    Middlewares/Third_Party/FreeRTOS/Source/list.c
-    Middlewares/Third_Party/FreeRTOS/Source/queue.c
-    Middlewares/Third_Party/FreeRTOS/Source/timers.c
-    Middlewares/Third_Party/FreeRTOS/Source/event_groups.c
-    Middlewares/Third_Party/FreeRTOS/Source/stream_buffer.c
-    Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F/port.c
-    Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_4.c
 )
 
 # Add include paths

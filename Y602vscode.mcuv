@@ -7,7 +7,7 @@
     "path": "build/Debug/Y602vscode.elf"
   },
   "viewer": {
-    "viewport_width_ms": 5000.0,
+    "viewport_width_ms": 20000.0,
     "probe": {
       "type": "jlink",
       "device": "STM32G474QE"
@@ -77,15 +77,21 @@
   "variables": [
     {
       "name": "pi_result",
-      "address": "0x2000047C",
+      "address": "0x200029B8",
       "type": "f32",
       "color": "#FB73746F"
     },
     {
       "name": "push_reference",
-      "address": "0x2000000C",
+      "address": "0x20000014",
       "type": "u16",
       "color": "#2C74428C"
+    },
+    {
+      "name": "tacho_rpm",
+      "address": "0x200029AC",
+      "type": "f32",
+      "color": "#E894D7B5"
     }
   ],
   "groups": [
@@ -105,6 +111,9 @@
             },
             {
               "variable": "push_reference"
+            },
+            {
+              "variable": "tacho_rpm"
             }
           ]
         }

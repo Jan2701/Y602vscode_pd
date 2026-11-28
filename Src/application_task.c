@@ -18,15 +18,16 @@ typedef struct
   float rpm;
 } TachoMeasurement;
 
+TachoMeasurement Tacho_Update(void);
+
 extern TIM_HandleTypeDef htim20;
 extern FDCAN_HandleTypeDef hfdcan1;
 
 volatile uint32_t tacho_pulse_count = 0U;
 static uint32_t tacho_previous_count = 0U;
-static uint32_t tacho_previous_tick = 0U;
-static uint32_t previous_tick = 0U;
-static uint32_t pwm_value = 0U;
-static float tacho_rpm = 0.0f;
+static uint32_t tacho_previous_cycle = 0U;
+static uint32_t pwm_value = 2000U;
+float tacho_rpm = 0.0f;
 static bool trigger_active = false, trigger_active_previous = false;
 float pi_result = 0.0f, result = 0.0f, pi_result_prev = 0;
 uint16_t push_reference = 800U;
@@ -79,7 +80,6 @@ void ApplicationTask(void *argument)
   TickType_t last_wake_time = xTaskGetTickCount();
   const TickType_t period_ticks = pdMS_TO_TICKS(10U);
 
-  previous_tick = HAL_GetTick();
   alpha = PI_CalcAlpha(6.0f, pi.Ts); 
 
   Tacho_Init();
@@ -91,59 +91,50 @@ void ApplicationTask(void *argument)
   {
     static uint8_t data = 0;
     data++;
-    ITM_Send8((uint8_t)(data & 0xFF));
+    //ITM_Send8((uint8_t)(data & 0xFF));
     if (data > 250U)
     {
       data = 0U;
     }
 
-    if (!CAN_SendFrame(&frame))
+    /*if (!CAN_SendFrame(&frame))
     {
       (void)HAL_FDCAN_GetError(&hfdcan1);
       (void)HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1);
       (void)hfdcan1.State;
       uint32_t tx_buffers = FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2;
       (void)HAL_FDCAN_AbortTxRequest(&hfdcan1, tx_buffers);
-    }
+    }*/
 
-    tacho_rpm = (float)(tacho_pulse_count - tacho_previous_count) *
-                (60.0f / (float)TACHO_PULSES_PER_REV);
-    tacho_previous_count = tacho_pulse_count;
-    previous_tick = HAL_GetTick();
+    Tacho_Update();
 
-    if (++push_reference_tick > 100U)
+    if (++push_reference_tick > 250U)
     {
       push_reference_tick = 0U;
-      if (push_reference < 300U)
-      {
-        push_reference = 800U;
-      }
-      else
+      if (push_reference < 100U)
       {
         push_reference = 100U;
       }
+      else
+      {
+        push_reference = 10U;
+      }
     }
 
-    if (pi_result < push_reference / 1.5f)
-    {
-      reg.gain = 420.0f;
-    }
-    else
-    {
-      reg.gain = 420.0f;
-    }
+    if(push_reference > 215) push_reference = 215;
 
-    result = TS0_Update(&reg, push_reference, pi_result);
-    pi_result = (result / 8500.0f) * ((float)1061 * 40.0f / 24.0f);
-    pi_result = Filter(alpha, pi_result_prev, pi_result);
-    pi_result_prev = pi_result;
+    result = TS0_Update(&reg, push_reference, tacho_rpm);
+    //result = TS0_Update(&reg, push_reference, pi_result);
+    //pi_result = (result / 8500.0f) * ((float)1061 * 40.0f / 24.0f);
+    //pi_result = Filter(alpha, pi_result_prev, pi_result);
+    //pi_result_prev = pi_result;
 
+    pwm_value = (uint32_t)result;
     if (WD_GetTrigger1State())
     {
       if (trigger_active_previous == true)
       {
         trigger_active = true;
-        pwm_value = 1000U;
         if (pwm_value < 8500U)
         {
           __HAL_TIM_SET_COMPARE(&htim20, TIM_CHANNEL_4, pwm_value);
@@ -182,7 +173,10 @@ void Tacho_Init(void)
   __disable_irq();
   tacho_pulse_count = 0U;
   tacho_previous_count = 0U;
-  tacho_previous_tick = HAL_GetTick();
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0U;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  tacho_previous_cycle = DWT->CYCCNT;
   tacho_rpm = 0.0f;
   __set_PRIMASK(primask);
 }
@@ -195,25 +189,26 @@ TachoMeasurement Tacho_Update(void)
   uint32_t pulse_count = tacho_pulse_count;
   __set_PRIMASK(primask);
 
-  uint32_t now = HAL_GetTick();
-  uint32_t elapsed_ms = now - tacho_previous_tick;
-  if (elapsed_ms == 0U)
+  uint32_t now = DWT->CYCCNT;
+  uint32_t elapsed_cycles = now - tacho_previous_cycle;
+  if (elapsed_cycles == 0U)
   {
     return measurement;
   }
 
   measurement.pulses = pulse_count - tacho_previous_count;
-  tacho_rpm = ((float)measurement.pulses * 60000.0f) /
-              ((float)TACHO_PULSES_PER_REV * (float)elapsed_ms);
+  tacho_rpm = ((float)measurement.pulses * 45.0f * (float)SystemCoreClock) /
+              ((float)TACHO_PULSES_PER_REV * (float)elapsed_cycles * 1000.0f);
   measurement.rpm = tacho_rpm;
   tacho_previous_count = pulse_count;
-  tacho_previous_tick = now;
+  tacho_previous_cycle = now;
 
   return measurement;
 }
 
 bool WD_GetTrigger1State(void)
 {
+  return 1;
 	return HAL_GPIO_ReadPin(TRIGGER_GPIO_Port, TRIGGER_Pin) == GPIO_PIN_RESET;
 }
 

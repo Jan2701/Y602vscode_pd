@@ -60,6 +60,11 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define TACH_A_Pin GPIO_PIN_2
+#define TACH_A_GPIO_Port GPIOE
+#define TACH_A_EXTI_IRQn EXTI2_IRQn
+#define TRIGGER_Pin GPIO_PIN_12
+#define TRIGGER_GPIO_Port GPIOD
 
 /* USER CODE BEGIN Private defines */
 
