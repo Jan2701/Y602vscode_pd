@@ -117,7 +117,7 @@ void ApplicationTask(void *argument)
       }
       else
       {
-        push_reference = 10U;
+        push_reference = 9U;
       }
     }
 
@@ -181,6 +181,9 @@ void Tacho_Init(void)
   __set_PRIMASK(primask);
 }
 
+
+uint32_t measurement_diff;
+
 TachoMeasurement Tacho_Update(void)
 {
   TachoMeasurement measurement = {0U, tacho_rpm};
@@ -197,7 +200,8 @@ TachoMeasurement Tacho_Update(void)
   }
 
   measurement.pulses = pulse_count - tacho_previous_count;
-  tacho_rpm = ((float)measurement.pulses * 45.0f * (float)SystemCoreClock) /
+  measurement_diff = measurement.pulses;
+  tacho_rpm = ((float)measurement.pulses * 23.0f * (float)SystemCoreClock) /
               ((float)TACHO_PULSES_PER_REV * (float)elapsed_cycles * 1000.0f);
   measurement.rpm = tacho_rpm;
   tacho_previous_count = pulse_count;

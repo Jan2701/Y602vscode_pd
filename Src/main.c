@@ -32,6 +32,7 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 extern volatile uint32_t tacho_pulse_count;
+uint32_t slope_int = 0;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -90,6 +91,8 @@ static void MX_TIM8_Init(void);
 void StartDefaultTask(void *argument);
 
 /* USER CODE BEGIN PFP */
+
+uint32_t ext_int_cycles_diff, ext_int_cycles_diff_prev;
 
 /* USER CODE END PFP */
 
@@ -186,7 +189,7 @@ int main(void)
 
   /* Create the thread(s) */
   /* creation of defaultTask */
-  //defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -868,18 +871,10 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(TRIGGER_GPIO_Port, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
-  HAL_NVIC_SetPriority(EXTI2_IRQn, 7, 0);
-  HAL_NVIC_EnableIRQ(EXTI2_IRQn);
-
-  /* USER CODE BEGIN MX_GPIO_Init_2 */
-  GPIO_InitStruct.Pin = GPIO_PIN_2;
-  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
-  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
-
   HAL_NVIC_SetPriority(EXTI2_IRQn, 5, 0);
   HAL_NVIC_EnableIRQ(EXTI2_IRQn);
 
+  /* USER CODE BEGIN MX_GPIO_Init_2 */
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
@@ -906,9 +901,36 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-  if (GPIO_Pin == GPIO_PIN_2)
+  static uint32_t counter, counter2;
+  if (GPIO_Pin == TACH_A_Pin)
   {
+
+    if (HAL_GPIO_ReadPin(TACH_A_GPIO_Port, TACH_A_Pin) == GPIO_PIN_SET)
+    {
+      // Pin jest w stanie wysokim — prawdopodobnie zbocze narastające
+      if(0 == slope_int && ++counter > 10)
+      {
+        counter = 0;
+        slope_int = 1;
+      }
+    }
+    else
+    {
+      // Pin jest w stanie niskim — prawdopodobnie zbocze opadające
+      if(1 == slope_int && ++counter2 > 10)
+      {
+        counter2 = 0;
+        slope_int = 0;
+      }
+    }
+
+
     tacho_pulse_count++;
+
+    uint32_t now = DWT->CYCCNT / 1000;
+    ext_int_cycles_diff = now - ext_int_cycles_diff_prev;
+    ext_int_cycles_diff_prev = now;
+
   }
 }
 

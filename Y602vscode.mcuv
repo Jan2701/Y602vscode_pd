@@ -7,7 +7,8 @@
     "path": "build/Debug/Y602vscode.elf"
   },
   "viewer": {
-    "viewport_width_ms": 20000.0,
+    "sample_frequency_hz": 5000,
+    "viewport_width_ms": 5000.0,
     "probe": {
       "type": "jlink",
       "device": "STM32G474QE"
@@ -76,6 +77,18 @@
   },
   "variables": [
     {
+      "name": "ext_int_cycles_diff",
+      "address": "0x2000295C",
+      "type": "u32",
+      "color": "#9A2510F7"
+    },
+    {
+      "name": "measurement_diff",
+      "address": "0x200029F8",
+      "type": "u32",
+      "color": "#65E25BAF"
+    },
+    {
       "name": "pi_result",
       "address": "0x200029B8",
       "type": "f32",
@@ -88,8 +101,14 @@
       "color": "#2C74428C"
     },
     {
+      "name": "slope_int",
+      "address": "0x2000257C",
+      "type": "u32",
+      "color": "#68E784C2"
+    },
+    {
       "name": "tacho_rpm",
-      "address": "0x200029AC",
+      "address": "0x200029C4",
       "type": "f32",
       "color": "#E894D7B5"
     }
@@ -107,10 +126,19 @@
           "name": "new plot",
           "series": [
             {
+              "variable": "ext_int_cycles_diff"
+            },
+            {
+              "variable": "measurement_diff"
+            },
+            {
               "variable": "pi_result"
             },
             {
               "variable": "push_reference"
+            },
+            {
+              "variable": "slope_int"
             },
             {
               "variable": "tacho_rpm"
