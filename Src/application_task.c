@@ -44,7 +44,7 @@ PI_t pi = {
 };
 
 P2Z2_Controller ctrl = {
-    .b0 = 1.60594328f, .b1 = 0.76782469f, .b2 = -0.83811860f,
+    .b0 = 2 * 1.60594328f, .b1 = 2 * 0.76782469f, .b2 = 2 * -0.83811860f,
     .a1 = 0.77796906f, .a2 = 0.22203094f,
     .u_min = 0.0f, .u_max = 8500.0f
 };
@@ -78,7 +78,7 @@ void ApplicationTask(void *argument)
 {
   (void)argument;
   TickType_t last_wake_time = xTaskGetTickCount();
-  const TickType_t period_ticks = pdMS_TO_TICKS(10U);
+  const TickType_t period_ticks = pdMS_TO_TICKS(5U);
 
   alpha = PI_CalcAlpha(6.0f, pi.Ts); 
 
@@ -123,7 +123,8 @@ void ApplicationTask(void *argument)
 
     if(push_reference > 215) push_reference = 215;
 
-    result = TS0_Update(&reg, push_reference, tacho_rpm);
+    //result = TS0_Update(&reg, push_reference, tacho_rpm);
+    result = P2Z2_Run(&ctrl, (float)(push_reference - tacho_rpm));
     //result = TS0_Update(&reg, push_reference, pi_result);
     //pi_result = (result / 8500.0f) * ((float)1061 * 40.0f / 24.0f);
     //pi_result = Filter(alpha, pi_result_prev, pi_result);
